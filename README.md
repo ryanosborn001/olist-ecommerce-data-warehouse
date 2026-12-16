@@ -9,6 +9,8 @@ row-level security, and analysed with window-function SQL.
 **[Analysis results](docs/analysis_results.md)** ·
 **Tools:** PostgreSQL, dbt, Python (pandas, SQLAlchemy, pytest), Power BI (report in progress)
 
+**Built:** December 2026 · Personal project
+
 ## At a glance
 
 | | |
@@ -147,6 +149,19 @@ Full tables in [`docs/analysis_results.md`](docs/analysis_results.md); queries i
 * **Few customers come back.** Only 3.1% of customers ordered more than once, with a median of 67 days between orders.
 
 SQL used: window functions with explicit frames (`SUM ... OVER` running totals and moving averages, `LAG`, `RANK`, `DENSE_RANK`, `NTILE`, `ROW_NUMBER`), named windows, CTEs, `FILTER` aggregates, `percentile_cont`, row-level security policies.
+
+## Why I built this
+
+After the PL-300 Power BI certification I wanted a project that covered the whole
+path from raw files to a report, not just the dashboard at the end. The Olist
+data has the kind of messy, linked tables real businesses deal with, so it was a
+good test of data modelling, data-quality rules and making sure each person only
+sees the data they should.
+
+## What I'd do next
+
+Finish the Power BI report, schedule the pipeline so it reruns on its own, and
+load only new orders on each run instead of rebuilding everything.
 
 ## Run it
 
