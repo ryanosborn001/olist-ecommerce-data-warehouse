@@ -1,0 +1,17 @@
+# source data (download from Kaggle, see README)
+data/raw/*.csv
+data/raw/*.zip
+# dbt
+olist_dbt/target/
+olist_dbt/dbt_packages/
+olist_dbt/logs/
+logs/
+# python
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+.env
+.DS_Store
+powerbi/data/
+olist_dbt/.user.yml

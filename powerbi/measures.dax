@@ -1,0 +1,69 @@
+// Measures for the _Measures table. Paste each block as a new measure.
+// Revenue = item price + freight (BRL), matching the warehouse and SQL analysis.
+
+Revenue =
+SUM ( fct_order_items[item_total] )
+
+Product revenue =
+SUM ( fct_order_items[price] )
+
+Orders =
+DISTINCTCOUNT ( fct_order_items[order_id] )
+
+Items sold =
+COUNTROWS ( fct_order_items )
+
+Average order value =
+DIVIDE ( [Revenue], [Orders] )
+
+Revenue running total =
+VAR LastDate = MAX ( dim_date[date] )
+RETURN
+    CALCULATE ( [Revenue], dim_date[date] <= LastDate, REMOVEFILTERS ( dim_date ) )
+
+Revenue previous month =
+CALCULATE ( [Revenue], DATEADD ( dim_date[date], -1, MONTH ) )
+
+Revenue MoM % =
+DIVIDE ( [Revenue] - [Revenue previous month], [Revenue previous month] )
+
+Revenue 3M moving avg =
+// average of the current and previous two months
+VAR Months =
+    CALCULATETABLE (
+        VALUES ( dim_date[month_start] ),
+        DATESINPERIOD ( dim_date[date], MAX ( dim_date[date] ), -3, MONTH )
+    )
+RETURN
+    AVERAGEX (
+        Months,
+        VAR m = dim_date[month_start]
+        RETURN CALCULATE ( [Revenue], REMOVEFILTERS ( dim_date ), dim_date[month_start] = m )
+    )
+
+Seller rank =
+IF (
+    HASONEVALUE ( dim_seller[seller_id] ),
+    RANKX ( ALLSELECTED ( dim_seller[seller_id] ), [Revenue], , DESC, DENSE )
+)
+
+Delivered orders =
+CALCULATE ( COUNTROWS ( fct_orders ), fct_orders[in_delivery_metrics] = TRUE () )
+
+Average delivery days =
+CALCULATE ( AVERAGE ( fct_orders[delivery_days] ), fct_orders[in_delivery_metrics] = TRUE () )
+
+Late delivery % =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( fct_orders ), fct_orders[delivered_late] = TRUE () ),
+    [Delivered orders]
+)
+
+Seller late shipping % =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( fct_order_items ), fct_order_items[shipped_late_by_seller] = TRUE () ),
+    CALCULATE ( COUNTROWS ( fct_order_items ), fct_order_items[in_delivery_metrics] = TRUE () )
+)
+
+Average review =
+AVERAGE ( fct_orders[review_score] )

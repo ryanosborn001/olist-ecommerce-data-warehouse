@@ -1,0 +1,63 @@
+version: 2
+
+models:
+  - name: fct_order_items
+    description: "Star schema fact. Grain: one order item. Excludes orders under rules R1 to R3."
+    data_tests:
+      - unique_combination: {arguments: {columns: [order_id, order_item_id]}}
+    columns:
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_customer'), field: customer_id}}
+      - name: seller_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_seller'), field: seller_id}}
+      - name: product_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_product'), field: product_id}}
+      - name: purchase_date_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_date'), field: date_key}}
+      - name: item_total
+        data_tests: [not_null, positive]
+
+  - name: fct_orders
+    description: "Order-level fact for delivery and review analysis. Grain: one order."
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_customer'), field: customer_id}}
+      - name: purchase_date_key
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_date'), field: date_key}}
+      - name: delivery_days
+        data_tests: [non_negative]
+
+  - name: dim_customer
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: region
+        data_tests:
+          - accepted_values: {arguments: {values: [Southeast, South, Central-West, Northeast, North]}}
+  - name: dim_seller
+    columns:
+      - name: seller_id
+        data_tests: [unique, not_null]
+      - name: region
+        data_tests:
+          - accepted_values: {arguments: {values: [Southeast, South, Central-West, Northeast, North]}}
+  - name: dim_product
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+  - name: dim_date
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
