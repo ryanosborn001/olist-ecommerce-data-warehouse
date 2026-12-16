@@ -1,38 +1,69 @@
-// Measures for the _Measures table. Paste each block as a new measure.
-// Revenue = item price + freight (BRL), matching the warehouse and SQL analysis.
+// Measures in the _Measures table of olist_sales.pbix, grouped by display folder.
+// Revenue = item price + freight in Brazilian reais (R$), matching the warehouse and SQL analysis.
+// Seller filters reach fct_orders through TREATAS on the order ids in fct_order_items.
 
+// ==== Sales ====
+
+// Item price plus freight, in Brazilian reais (R$). Matches revenue in the warehouse and the SQL analysis.
+// Format: \R\$#,0
 Revenue =
 SUM ( fct_order_items[item_total] )
 
+// Item price only, without freight, in R$.
+// Format: \R\$#,0
 Product revenue =
 SUM ( fct_order_items[price] )
 
+// Freight charged to customers, in R$.
+// Format: \R\$#,0
+Freight revenue =
+SUM ( fct_order_items[freight_value] )
+
+// Number of distinct orders with at least one item in the current filters.
+// Format: #,0
 Orders =
 DISTINCTCOUNT ( fct_order_items[order_id] )
 
+// Number of order items (rows in the sales fact).
+// Format: #,0
 Items sold =
 COUNTROWS ( fct_order_items )
 
+// Revenue divided by orders, in R$.
+// Format: \R\$#,0.00
 Average order value =
 DIVIDE ( [Revenue], [Orders] )
 
+// Share of revenue across everything selected on the visual and slicers (for example a region's share of the total).
+// Format: 0.0%
+Revenue share =
+DIVIDE ( [Revenue], CALCULATE ( [Revenue], ALLSELECTED () ) )
+
+// Revenue from the first date up to the last date in the current filter.
+// Format: \R\$#,0
 Revenue running total =
 VAR LastDate = MAX ( dim_date[date] )
 RETURN
     CALCULATE ( [Revenue], dim_date[date] <= LastDate, REMOVEFILTERS ( dim_date ) )
 
+// Revenue in the previous month.
+// Format: \R\$#,0
 Revenue previous month =
 CALCULATE ( [Revenue], DATEADD ( dim_date[date], -1, MONTH ) )
 
+// Change in revenue on the previous month.
+// Format: 0.0%
 Revenue MoM % =
 DIVIDE ( [Revenue] - [Revenue previous month], [Revenue previous month] )
 
+// Average monthly revenue over the current month and the two before it, counting complete months only (January 2017 to August 2018), as in the SQL analysis.
+// Format: \R\$#,0
 Revenue 3M moving avg =
-// average of the current and previous two months
 VAR Months =
     CALCULATETABLE (
         VALUES ( dim_date[month_start] ),
-        DATESINPERIOD ( dim_date[date], MAX ( dim_date[date] ), -3, MONTH )
+        DATESINPERIOD ( dim_date[date], MAX ( dim_date[date] ), -3, MONTH ),
+        dim_date[in_trend_window] = TRUE ()
     )
 RETURN
     AVERAGEX (
@@ -41,29 +72,246 @@ RETURN
         RETURN CALCULATE ( [Revenue], REMOVEFILTERS ( dim_date ), dim_date[month_start] = m )
     )
 
+// ==== Delivery ====
+
+// Orders in the delivery metrics (delivered, with timestamps in order; rules D1 and D2 left out). Follows seller filters through the orders' items.
+// Format: #,0
+Delivered orders =
+CALCULATE (
+    COUNTROWS ( fct_orders ),
+    fct_orders[in_delivery_metrics] = TRUE (),
+    TREATAS ( VALUES ( fct_order_items[order_id] ), fct_orders[order_id] )
+)
+
+// Delivered orders that arrived after the promised date.
+// Format: #,0
+Late orders =
+CALCULATE (
+    COUNTROWS ( fct_orders ),
+    fct_orders[in_delivery_metrics] = TRUE (),
+    fct_orders[delivered_late] = TRUE (),
+    TREATAS ( VALUES ( fct_order_items[order_id] ), fct_orders[order_id] )
+)
+
+// Average days from purchase to delivery, for orders in the delivery metrics.
+// Format: 0.0
+Average delivery days =
+CALCULATE (
+    AVERAGE ( fct_orders[delivery_days] ),
+    fct_orders[in_delivery_metrics] = TRUE (),
+    TREATAS ( VALUES ( fct_order_items[order_id] ), fct_orders[order_id] )
+)
+
+// Average days from purchase to the promised delivery date, for orders in the delivery metrics.
+// Format: 0.0
+Average promised days =
+CALCULATE (
+    AVERAGE ( fct_orders[promised_days] ),
+    fct_orders[in_delivery_metrics] = TRUE (),
+    TREATAS ( VALUES ( fct_order_items[order_id] ), fct_orders[order_id] )
+)
+
+// Share of delivered orders that arrived after the promised date.
+// Format: 0.0%
+Late delivery % =
+DIVIDE ( [Late orders] + 0, [Delivered orders] )
+
+// ==== Customers ====
+
+// Average review score (1 to 5 stars) of orders with a review. Follows seller filters through the orders' items.
+// Format: 0.00
+Average review =
+CALCULATE (
+    AVERAGE ( fct_orders[review_score] ),
+    TREATAS ( VALUES ( fct_order_items[order_id] ), fct_orders[order_id] )
+)
+
+// Average review score of delivered orders in the delivery metrics, as used in the SQL analysis by customer state.
+// Format: 0.00
+Average review (delivered) =
+CALCULATE (
+    AVERAGE ( fct_orders[review_score] ),
+    fct_orders[in_delivery_metrics] = TRUE (),
+    TREATAS ( VALUES ( fct_order_items[order_id] ), fct_orders[order_id] )
+)
+
+// Share of reviewed orders that scored 1 or 2 stars.
+// Format: 0.0%
+Low review % =
+VAR Reviewed =
+    CALCULATE (
+        COUNTROWS ( fct_orders ),
+        NOT ISBLANK ( fct_orders[review_score] ),
+        TREATAS ( VALUES ( fct_order_items[order_id] ), fct_orders[order_id] )
+    )
+VAR Low =
+    CALCULATE (
+        COUNTROWS ( fct_orders ),
+        fct_orders[review_score] <= 2,
+        NOT ISBLANK ( fct_orders[review_score] ),
+        TREATAS ( VALUES ( fct_order_items[order_id] ), fct_orders[order_id] )
+    )
+RETURN
+    DIVIDE ( Low, Reviewed )
+
+// Distinct customers (customer_unique_id) with at least one order in the current filters.
+// Format: #,0
+Customers =
+CALCULATE ( DISTINCTCOUNT ( dim_customer[customer_unique_id] ), fct_order_items )
+
+// Share of customers who placed more than one order.
+// Format: 0.0%
+Repeat customer % =
+VAR Buyers =
+    CALCULATETABLE ( VALUES ( dim_customer[customer_unique_id] ), fct_order_items )
+VAR Repeaters =
+    FILTER ( Buyers, CALCULATE ( DISTINCTCOUNT ( fct_order_items[order_id] ) ) > 1 )
+RETURN
+    DIVIDE ( COUNTROWS ( Repeaters ), COUNTROWS ( Buyers ) )
+
+// ==== Sellers ====
+
+// Number of sellers with at least one item sold in the current filters.
+// Format: #,0
+Active sellers =
+DISTINCTCOUNT ( fct_order_items[seller_id] )
+
+// Revenue divided by active sellers, in R$.
+// Format: \R\$#,0
+Revenue per seller =
+DIVIDE ( [Revenue], [Active sellers] )
+
+// Seller's rank by revenue among the sellers in the current filters (1 = highest).
+// Format: 0
 Seller rank =
 IF (
     HASONEVALUE ( dim_seller[seller_id] ),
-    RANKX ( ALLSELECTED ( dim_seller[seller_id] ), [Revenue], , DESC, DENSE )
+    RANKX ( ALLSELECTED ( dim_seller ), [Revenue], , DESC, DENSE )
 )
 
-Delivered orders =
-CALCULATE ( COUNTROWS ( fct_orders ), fct_orders[in_delivery_metrics] = TRUE () )
-
-Average delivery days =
-CALCULATE ( AVERAGE ( fct_orders[delivery_days] ), fct_orders[in_delivery_metrics] = TRUE () )
-
-Late delivery % =
-DIVIDE (
-    CALCULATE ( COUNTROWS ( fct_orders ), fct_orders[delivered_late] = TRUE () ),
-    [Delivered orders]
-)
-
+// Share of items (in the delivery metrics) that the seller handed to the carrier after the shipping limit date.
+// Format: 0.0%
 Seller late shipping % =
 DIVIDE (
-    CALCULATE ( COUNTROWS ( fct_order_items ), fct_order_items[shipped_late_by_seller] = TRUE () ),
+    CALCULATE (
+        COUNTROWS ( fct_order_items ),
+        fct_order_items[shipped_late_by_seller] = TRUE (),
+        fct_order_items[in_delivery_metrics] = TRUE ()
+    ) + 0,
     CALCULATE ( COUNTROWS ( fct_order_items ), fct_order_items[in_delivery_metrics] = TRUE () )
 )
 
-Average review =
-AVERAGE ( fct_orders[review_score] )
+// ==== Checks ====
+
+// Revenue in this report for the seller region on the row of the reconciliation table.
+// Format: \R\$#,0.00
+Report revenue =
+CALCULATE ( [Revenue], TREATAS ( VALUES ( check_region[Seller region] ), dim_seller[region] ) )
+
+// Report revenue minus the warehouse figure (0.00 means an exact match).
+// Format: \R\$#,0.00
+Revenue difference =
+VAR Report = [Report revenue]
+RETURN
+    IF ( NOT ISBLANK ( Report ), Report - SUM ( check_region[Warehouse revenue] ) )
+
+// Orders in this report for the seller region on the row of the reconciliation table.
+// Format: #,0
+Report orders =
+CALCULATE ( [Orders], TREATAS ( VALUES ( check_region[Seller region] ), dim_seller[region] ) )
+
+// ==== Calculated columns ====
+
+dim_date[in_trend_window] =
+dim_date[month_start] >= DATE ( 2017, 1, 1 ) && dim_date[month_start] <= DATE ( 2018, 8, 1 )
+
+dim_customer[state_name] =
+SWITCH (
+	dim_customer[state],
+	"AC", "Acre (AC)",
+	"AL", "Alagoas (AL)",
+	"AP", "Amapá (AP)",
+	"AM", "Amazonas (AM)",
+	"BA", "Bahia (BA)",
+	"CE", "Ceará (CE)",
+	"DF", "Federal District (DF)",
+	"ES", "Espírito Santo (ES)",
+	"GO", "Goiás (GO)",
+	"MA", "Maranhão (MA)",
+	"MT", "Mato Grosso (MT)",
+	"MS", "Mato Grosso do Sul (MS)",
+	"MG", "Minas Gerais (MG)",
+	"PA", "Pará (PA)",
+	"PB", "Paraíba (PB)",
+	"PR", "Paraná (PR)",
+	"PE", "Pernambuco (PE)",
+	"PI", "Piauí (PI)",
+	"RJ", "Rio de Janeiro (RJ)",
+	"RN", "Rio Grande do Norte (RN)",
+	"RS", "Rio Grande do Sul (RS)",
+	"RO", "Rondônia (RO)",
+	"RR", "Roraima (RR)",
+	"SC", "Santa Catarina (SC)",
+	"SP", "São Paulo (SP)",
+	"SE", "Sergipe (SE)",
+	"TO", "Tocantins (TO)",
+	dim_customer[state]
+)
+
+dim_seller[seller_short_id] =
+LEFT ( dim_seller[seller_id], 8 ) & "..."
+
+dim_seller[state_name] =
+SWITCH (
+	dim_seller[state],
+	"AC", "Acre (AC)",
+	"AL", "Alagoas (AL)",
+	"AP", "Amapá (AP)",
+	"AM", "Amazonas (AM)",
+	"BA", "Bahia (BA)",
+	"CE", "Ceará (CE)",
+	"DF", "Federal District (DF)",
+	"ES", "Espírito Santo (ES)",
+	"GO", "Goiás (GO)",
+	"MA", "Maranhão (MA)",
+	"MT", "Mato Grosso (MT)",
+	"MS", "Mato Grosso do Sul (MS)",
+	"MG", "Minas Gerais (MG)",
+	"PA", "Pará (PA)",
+	"PB", "Paraíba (PB)",
+	"PR", "Paraná (PR)",
+	"PE", "Pernambuco (PE)",
+	"PI", "Piauí (PI)",
+	"RJ", "Rio de Janeiro (RJ)",
+	"RN", "Rio Grande do Norte (RN)",
+	"RS", "Rio Grande do Sul (RS)",
+	"RO", "Rondônia (RO)",
+	"RR", "Roraima (RR)",
+	"SC", "Santa Catarina (SC)",
+	"SP", "São Paulo (SP)",
+	"SE", "Sergipe (SE)",
+	"TO", "Tocantins (TO)",
+	dim_seller[state]
+)
+
+dim_product[category_label] =
+VAR c = dim_product[category]
+VAR Plain = SUBSTITUTE ( c, "_", " " )
+RETURN
+	SWITCH (
+		c,
+		"health_beauty", "Health and beauty",
+		"watches_gifts", "Watches and gifts",
+		"bed_bath_table", "Bed, bath and table",
+		"sports_leisure", "Sports and leisure",
+		"computers_accessories", "Computers and accessories",
+		"furniture_decor", "Furniture and decor",
+		"cool_stuff", "Cool stuff",
+		"garden_tools", "Garden tools",
+		"office_furniture", "Office furniture",
+		"unknown", "Unknown category",
+		UPPER ( LEFT ( Plain, 1 ) ) & MID ( Plain, 2, 200 )
+	)
+
+fct_orders[delivery_status] =
+IF ( fct_orders[in_delivery_metrics], IF ( fct_orders[delivered_late], "Late", "On time" ) )

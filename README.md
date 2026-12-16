@@ -1,13 +1,16 @@
-# Olist e-commerce data warehouse (PostgreSQL, dbt, Python)
+# Olist e-commerce data warehouse (PostgreSQL, dbt, Python, Power BI)
 
 A tested data warehouse for the Olist Brazilian e-commerce dataset: nine linked
 tables, about 100,000 orders from 2016 to 2018. Raw files are loaded by a Python
 pipeline, cleaned and modelled into a star schema with dbt, secured with
-row-level security, and analysed with window-function SQL.
+row-level security, analysed with window-function SQL, and reported in Power BI.
 
+![Power BI report, Overview page](docs/img/powerbi-overview.png)
+
+**[Power BI report as PDF](docs/olist_sales_report.pdf)** (four pages) ·
 **[dbt documentation and lineage graph](https://ryanosborn001.github.io/olist-ecommerce-data-warehouse/dbt/)** ·
 **[Analysis results](docs/analysis_results.md)** ·
-**Tools:** PostgreSQL, dbt, Python (pandas, SQLAlchemy, pytest), Power BI (report in progress)
+**Tools:** PostgreSQL, dbt, Python (pandas, SQLAlchemy, pytest), Power BI (DAX, row-level security)
 
 **Built:** December 2026 · Personal project
 
@@ -32,7 +35,7 @@ flowchart LR
     D --> E[dbt intermediate<br/>quality flags, exclusion rules]
     E --> F[dbt marts<br/>star schema + RLS]
     F --> G[SQL analysis<br/>window functions]
-    F -.-> H[Power BI report<br/>in progress]
+    F --> H[Power BI report<br/>DAX + RLS]
 ```
 
 ## Star schema
@@ -123,7 +126,7 @@ The rule is declared once, on `dim_seller`, and the facts inherit it:
 * `fct_orders`: visible if at least one of its items is visible.
 
 dbt re-applies the policies after every build ([`macros/security.sql`](olist_dbt/macros/security.sql)).
-The Power BI report (in progress) will use the same roles on `dim_seller` ([`powerbi/`](powerbi)).
+The Power BI report uses the same six roles on `dim_seller` and `fct_orders` ([`powerbi/`](powerbi)).
 
 | Role | Sellers | Orders | Revenue (R$) |
 |---|---:|---:|---:|
@@ -160,8 +163,9 @@ sees the data they should.
 
 ## What I'd do next
 
-Finish the Power BI report, schedule the pipeline so it reruns on its own, and
-load only new orders on each run instead of rebuilding everything.
+Schedule the pipeline so it reruns on its own, load only new orders on each run
+instead of rebuilding everything, and publish the report to the Power BI service
+with the roles mapped to real users.
 
 ## Run it
 
@@ -205,18 +209,48 @@ olist_dbt/    dbt project
   seeds/                 category_translation_fixes, region_access
   tests/                 reconciliation tests
 analysis/     window-function queries and run_analysis.py
-powerbi/      build guide, DAX measures, role definitions
-docs/         analysis results, dbt documentation site
+powerbi/      olist_sales.pbix, build guide, DAX measures, role definitions
+docs/         analysis results, report PDF, screenshots, dbt documentation site
 ```
 
-## Power BI (in progress)
+## Power BI report
 
-The Power BI report is still being built. The data model is designed: the
-relationships, DAX measures ([`measures.dax`](powerbi/measures.dax)) and one
-role per region matching the database roles are set out in
-[`powerbi/README.md`](powerbi/README.md). Screenshots and the `.pbix` file will
-be added here when it is finished.
+[`powerbi/olist_sales.pbix`](powerbi/olist_sales.pbix) is a four-page report on
+the warehouse marts, also available as a [PDF](docs/olist_sales_report.pdf). All
+money is in Brazilian reais (R$). Every total matches the warehouse to the cent,
+and the last page shows the check by region.
+
+* **Overview:** revenue, orders, order value, delivery time, late deliveries and
+  reviews, the monthly trend from January 2017 to August 2018, top categories,
+  revenue by seller region and the six findings.
+* **Delivery and customer experience:** delivery time and late deliveries by
+  month, reviews for on-time against late orders, and the slowest customer states.
+* **Sellers and regions:** revenue by seller region and state, late shipping by
+  region and the top 10 sellers.
+* **Data quality and method:** the defects fixed in dbt, the order exclusion
+  rules and the reconciliation with the warehouse.
+
+Each page has year and seller region slicers and a button to clear them.
+
+![Overview](docs/img/powerbi-overview.png)
+![Delivery and customer experience](docs/img/powerbi-delivery.png)
+![Sellers and regions](docs/img/powerbi-sellers.png)
+![Data quality and method](docs/img/powerbi-data-quality.png)
+
+**Row-level security.** The report has the same six roles as the database. Viewed
+as Manager South, the Overview shows only the 13,293 orders and R$2.63 million
+sold by sellers in the South:
+
+![Overview viewed as Manager South](docs/img/powerbi-rls-south.png)
+
+**Open it.** Open `olist_sales.pbix` in Power BI Desktop (Windows, free). The
+data is already in the file, so it opens without a database. To refresh from your
+own export, run `make export-bi`, then in Power BI Desktop choose
+**Transform data > Edit parameters** and set `DataFolder` to the folder that holds
+the CSV files. To test the roles, use **Modeling > View as**. The measures are
+listed in [`powerbi/measures.dax`](powerbi/measures.dax) and the build steps in
+[`powerbi/README.md`](powerbi/README.md).
 
 ## Data and licence
 
-Data: Olist, *Brazilian E-Commerce Public Dataset by Olist*, Kaggle, CC BY-NC-SA 4.0. The data is not included in this repository. Code: MIT.
+Data: Olist, *Brazilian E-Commerce Public Dataset by Olist*, Kaggle, CC BY-NC-SA 4.0. The raw CSV files are not included in this repository; the `.pbix` file contains the modelled tables. Code: MIT.

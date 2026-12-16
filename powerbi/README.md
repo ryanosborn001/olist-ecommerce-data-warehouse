@@ -1,8 +1,14 @@
 # Power BI report: build guide
 
-Power BI Desktop runs on Windows only. This guide builds the report on top of the
-warehouse's `marts` schema. Allow about an hour. When you are done, save the file
-here as `powerbi/olist_sales.pbix` and add screenshots to `docs/img/`.
+Power BI Desktop runs on Windows only. The finished report is
+[`olist_sales.pbix`](olist_sales.pbix) in this folder, with a PDF copy at
+[`docs/olist_sales_report.pdf`](../docs/olist_sales_report.pdf). This guide sets
+out how it is built on the warehouse's `marts` schema, so it can be rebuilt or
+checked.
+
+The `.pbix` reads the CSV files through a parameter, `DataFolder`. To refresh it
+from your own export, choose **Transform data > Edit parameters**, set
+`DataFolder` to the folder that holds the six CSV files, then **Refresh**.
 
 ## 1. Get the data into Power BI
 
@@ -53,26 +59,29 @@ column) and add the measures from [`measures.dax`](measures.dax), one at a time
 
 ## 4. Row-level security
 
-**Modeling > Manage roles > New**. Create these roles, each with a filter on the
-`dim_seller` table (see [`rls_roles.md`](rls_roles.md) for the same list as text):
+**Modeling > Manage roles > New**. Create these roles, each with a filter on
+`dim_seller` and one on `fct_orders` (see [`rls_roles.md`](rls_roles.md) for the
+full filters):
 
-| Role | Table | DAX filter |
+| Role | `dim_seller` filter | `fct_orders` filter |
 |---|---|---|
-| Head office | `dim_seller` | *(no filter)* |
-| Manager Southeast | `dim_seller` | `[region] = "Southeast"` |
-| Manager South | `dim_seller` | `[region] = "South"` |
-| Manager Northeast | `dim_seller` | `[region] = "Northeast"` |
-| Manager Central-West | `dim_seller` | `[region] = "Central-West"` |
-| Manager North | `dim_seller` | `[region] = "North"` |
+| Head office | *(no filter)* | *(no filter)* |
+| Manager Southeast | `[region] = "Southeast"` | `CONTAINSSTRING ( [seller_regions], "\|Southeast\|" )` |
+| Manager South | `[region] = "South"` | `CONTAINSSTRING ( [seller_regions], "\|South\|" )` |
+| Manager Northeast | `[region] = "Northeast"` | `CONTAINSSTRING ( [seller_regions], "\|Northeast\|" )` |
+| Manager Central-West | `[region] = "Central-West"` | `CONTAINSSTRING ( [seller_regions], "\|Central-West\|" )` |
+| Manager North | `[region] = "North"` | `CONTAINSSTRING ( [seller_regions], "\|North\|" )` |
 
-The filter flows from `dim_seller` into `fct_order_items`, so each manager sees
-only their region's sellers and sales. These are the same rules as the
-PostgreSQL policies in the warehouse, which are tested by
-`tests/test_row_level_security.py`.
+The `dim_seller` filter flows into `fct_order_items`, so each manager sees only
+their region's sellers and sales. `fct_orders` is linked to customers, not
+sellers, so it gets its own filter: `seller_regions` is a hidden column, built in
+Power Query, that lists the regions of the sellers on each order (for example
+`|South|Southeast|`). An order is visible when at least one of its items is.
+These are the same rules as the PostgreSQL policies in the warehouse, which are
+tested by `tests/test_row_level_security.py`.
 
 **Test it:** **Modeling > View as**, pick *Manager South*. Revenue should fall
-to the South figure in the table below, and the seller map should show only
-PR, SC and RS. Take a screenshot of this for the README.
+to R$2,630,644.05 and orders to 13,293, the figures in the table below.
 
 Expected item revenue (price + freight) by seller region, from the warehouse:
 see `docs/analysis_results.md`, section "Revenue by seller region (for the
@@ -95,14 +104,19 @@ Power BI row-level security check)".
 * Table: `dim_seller[seller_id]`, `dim_seller[state]`, `Revenue`, `Seller rank`, `Orders`.
 * Map: `dim_seller[latitude]`, `dim_seller[longitude]`, size by `Revenue`.
 
-Note: `fct_orders` is filtered by customer, not seller, so delivery visuals are not
-affected by the seller-region roles. Seller-side delivery (shipping on time) is on
-`fct_order_items[shipped_late_by_seller]`, which the roles do filter; use the
-`Seller late shipping %` measure for a manager-specific delivery view.
+Note: the delivery and review measures on `fct_orders` follow the seller region
+slicer through `TREATAS` on the order ids in `fct_order_items`, and the roles
+through the `fct_orders` filter above. Seller-side delivery (shipping on time) is
+on `fct_order_items[shipped_late_by_seller]`; use the `Seller late shipping %`
+measure for it.
+
+The finished report has four pages (Overview, Delivery and customer experience,
+Sellers and regions, Data quality and method); screenshots are in
+[`docs/img/`](../docs/img).
 
 ## 6. Finish
 
 * Save as `powerbi/olist_sales.pbix`.
-* Screenshots: Overview page, and Overview as *Manager South*. Save to
-  `docs/img/powerbi-overview.png` and `docs/img/powerbi-rls-south.png`.
-* Commit and push (or send them to Claude to add).
+* Export with **File > Export > Export to PDF** to `docs/olist_sales_report.pdf`.
+* Screenshots of each page at 1920x1080, and the Overview as *Manager South*,
+  in `docs/img/`.
