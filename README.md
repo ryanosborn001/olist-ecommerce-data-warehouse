@@ -1,4 +1,4 @@
-# Olist e-commerce data warehouse (PostgreSQL, dbt, Python, Power BI)
+# Olist e-commerce data warehouse (PostgreSQL, dbt, Python)
 
 A tested data warehouse for the Olist Brazilian e-commerce dataset: nine linked
 tables, about 100,000 orders from 2016 to 2018. Raw files are loaded by a Python
@@ -7,7 +7,7 @@ row-level security, and analysed with window-function SQL.
 
 **[dbt documentation and lineage graph](https://ryanosborn001.github.io/olist-ecommerce-data-warehouse/dbt/)** ·
 **[Analysis results](docs/analysis_results.md)** ·
-**Tools:** PostgreSQL, dbt, Python (pandas, SQLAlchemy, pytest), Power BI
+**Tools:** PostgreSQL, dbt, Python (pandas, SQLAlchemy, pytest), Power BI (report in progress)
 
 ## At a glance
 
@@ -30,7 +30,7 @@ flowchart LR
     D --> E[dbt intermediate<br/>quality flags, exclusion rules]
     E --> F[dbt marts<br/>star schema + RLS]
     F --> G[SQL analysis<br/>window functions]
-    F --> H[Power BI<br/>roles per region]
+    F -.-> H[Power BI report<br/>in progress]
 ```
 
 ## Star schema
@@ -121,7 +121,7 @@ The rule is declared once, on `dim_seller`, and the facts inherit it:
 * `fct_orders`: visible if at least one of its items is visible.
 
 dbt re-applies the policies after every build ([`macros/security.sql`](olist_dbt/macros/security.sql)).
-The Power BI report uses the same roles on `dim_seller` ([`powerbi/`](powerbi)).
+The Power BI report (in progress) will use the same roles on `dim_seller` ([`powerbi/`](powerbi)).
 
 | Role | Sellers | Orders | Revenue (R$) |
 |---|---:|---:|---:|
@@ -194,12 +194,13 @@ powerbi/      build guide, DAX measures, role definitions
 docs/         analysis results, dbt documentation site
 ```
 
-## Power BI
+## Power BI (in progress)
 
-The report is built on Windows from the `marts` schema, following
-[`powerbi/README.md`](powerbi/README.md): relationships, DAX measures
-([`measures.dax`](powerbi/measures.dax)) and one role per region matching the
-database roles.
+The Power BI report is still being built. The data model is designed: the
+relationships, DAX measures ([`measures.dax`](powerbi/measures.dax)) and one
+role per region matching the database roles are set out in
+[`powerbi/README.md`](powerbi/README.md). Screenshots and the `.pbix` file will
+be added here when it is finished.
 
 ## Data and licence
 
